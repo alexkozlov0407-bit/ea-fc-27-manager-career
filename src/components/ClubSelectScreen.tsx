@@ -299,6 +299,11 @@ const CLUB_TROPHIES: Record<string, { leagues: number; cups: number }> = {
   'Stade de Reims': { leagues: 6, cups: 2 },
 };
 
+const veyloLinks = {
+  website: 'https://teamveylo.com',
+  discord: 'https://discord.gg/K52B6VZ9bx',
+};
+
 export interface ClubDNA {
   devotion: 'VERY HIGH' | 'HIGH' | 'MEDIUM' | 'LOW';
   youth: 'VERY HIGH' | 'HIGH' | 'MEDIUM' | 'LOW';
@@ -1128,6 +1133,12 @@ export const ClubSelectScreen: React.FC = () => {
         </div>
       </header>
 
+      <aside aria-label="Veylo Esports" className="relative z-10 mx-8 my-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-[#3277FF]/60 bg-[#080E1D] px-5 py-3 text-sm lg:mx-14">
+        <strong className="font-display uppercase">Veylo Esports</strong>
+        <span>Make the Next Play.</span>
+        <a className="py-2 font-bold text-[#8FD5FF] underline" href={veyloLinks.website}>Explore Veylo</a>
+      </aside>
+
       {/* =================================================================== */}
       {/* MAIN 3-COLUMN SELECTION STAGE (1:1 with EA FC 27 HUD)               */}
       {/* =================================================================== */}
@@ -1651,6 +1662,12 @@ export const ClubSelectScreen: React.FC = () => {
           </span>
         </div>
       </footer>
+
+      <aside aria-label="Play Fortnite or Rocket League?" className="relative z-10 mx-8 my-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-[#3277FF]/60 bg-[#080E1D] px-5 py-3 text-sm lg:mx-14">
+        <strong className="font-display uppercase">Play Fortnite or Rocket League?</strong>
+        <span>Meet the Veylo players and creators.</span>
+        <a className="py-2 font-bold text-[#8FD5FF] underline" href={veyloLinks.discord}>Join the Veylo Discord</a>
+      </aside>
 
       {/* =================================================================== */}
       {/* BROWSE ALL 96 CLUBS DRAWER MODAL (With Active WASD Selector)        */}
