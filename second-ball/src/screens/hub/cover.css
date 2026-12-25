@@ -1,0 +1,4 @@
+/* kits sit on the cover like cut-outs, with a chalk edge so a shirt never sinks into its own colour */
+.cover-kit { width: clamp(124px, 27cqw, 250px); height: auto; filter: drop-shadow(2.5px 0 0 #f0f4ec) drop-shadow(-2.5px 0 0 #f0f4ec) drop-shadow(0 2.5px 0 #f0f4ec) drop-shadow(0 -2.5px 0 #f0f4ec) drop-shadow(0 10px 10px #0005); }
+.cover-crest { width: clamp(56px, 13cqw, 124px); height: auto; }
+.cutout { filter: drop-shadow(2px 0 0 #f0f4ec) drop-shadow(-2px 0 0 #f0f4ec) drop-shadow(0 2px 0 #f0f4ec) drop-shadow(0 -2px 0 #f0f4ec); overflow: visible; }

@@ -25,3 +25,10 @@ export function startCareer(s: Save, clubId: number, m: { name: string; nat: str
   buildSeason(s); initAcademy(s); newObjectives(s);
   sendMail(s, { from: 'The chair', tag: 'board', subject: `Welcome to ${c.name}`, body: `${m.name}, the keys to ${c.stadium} are yours. The squad reports back today, the transfer window is open, and we have three friendlies before the league starts. Your targets are in the office.` });
 }
+
+/** Read an exported career. Throws a plain message when the text is not one. */
+export function parseCareer(text: string): Save {
+  let s: Save; try { s = JSON.parse(text.trim()); } catch { throw new Error('That is not a Second Ball career file.'); }
+  if (s?.v !== 1 || !s.clubs || !s.players || !s.clubs[s.clubId] || !s.fixtures) throw new Error('That is not a Second Ball career file.');
+  s.settings = { ...defaultSettings(), ...s.settings }; return s;
+}

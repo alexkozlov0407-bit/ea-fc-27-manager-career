@@ -67,6 +67,7 @@ export interface Player {
   academy: boolean; // true = in the youth academy, not eligible for the first team
   face: number; // seed for the portrait
   seasonStartOvr: number;
+  lastTalk?: number; // day of the last one-to-one with the manager
 }
 export interface Promise_ { kind: 'playing-time' | 'new-contract' | 'let-leave'; made: number; due: number; target: number; progress: number }
 export type TrainingFocus = 'balanced' | 'finishing' | 'creation' | 'dribbling' | 'defending' | 'aerial' | 'engine' | 'pace' | 'goalkeeping' | 'set-pieces' | 'position' | 'role';

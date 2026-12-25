@@ -1,3 +1,90 @@
-import { Modal } from '../../ui/kit';
-import { nav } from '../../store/game';
-export function MatchCentre({ fixtureId }: { fixtureId: number }) { return <Modal title="MatchCentre" onClose={nav().close}>{null}</Modal>; }
+import { useEffect, useRef, useState } from 'react';
+import { FastForward, Pause, Play, Repeat2, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import type { Fixture, MatchResult, Save } from '../../engine/types';
+import { DT, HALF_PLAY, LiveMatch, type Agent, type Shout } from '../../engine/match/live';
+import { finishUserMatch } from '../../engine/season';
+import { effective } from '../../engine/ratings';
+import { STYLES } from '../../engine/tactics';
+import { act, nav, useGame, useStore } from '../../store/game';
+import { typing } from '../../ui/controls';
+import { Bar, Button, Ovr, PosTag, Seg, Slider, Tabs, cx, ratingTone } from '../../ui/kit';
+import { Face } from '../../ui/art';
+import { Feed, Momentum, Score, StatBars } from './parts';
+import { Summary } from './FullTime';
+import { PreMatch } from './PreMatch';
+import { Painter, chooseKits } from './pitch';
+import { Crowd } from './sound';
+
+// A match in progress survives the overlay being closed: reopening the fixture picks it up where it was.
+let running: { save: Save; fixtureId: number; m: LiveMatch } | null = null;
+const finished = new WeakMap<MatchResult, number[]>(); // momentum for the full-time chart
+
+export function MatchCentre({ fixtureId }: { fixtureId: number }) {
+  const [s] = useGame(), f = s.fixtures[fixtureId], [m, setM] = useState<LiveMatch | null>(() => (running && running.save === s && running.fixtureId === fixtureId && !f?.result ? running.m : null)), crowd = useRef<Crowd | null>(null);
+  useEffect(() => () => crowd.current?.stop(), []);
+  if (!f) return null;
+  const play = () => { if (s.settings.sound) { crowd.current ??= new Crowd(); crowd.current.start(); } const x = act((q) => new LiveMatch(q, q.fixtures[fixtureId])); running = { save: s, fixtureId, m: x }; setM(x); };
+  const end = (x: LiveMatch) => { if (nav().save !== s || s.fixtures[fixtureId].result) return; const r = x.result(); finished.set(r, x.momentum); running = null; act((q) => finishUserMatch(q, fixtureId, r)); crowd.current?.stop(); crowd.current = null; setM(null); void nav().persist(true); };
+  const done = () => { nav().closeAll(); if (nav().save?.pressPending != null) nav().open({ kind: 'press' }); void nav().persist(true); };
+  return <div role="dialog" aria-modal aria-label="Match" className="fixed inset-0 z-40 bg-turf pop">{f.result ? <div className="h-full flex flex-col"><div className="flex-1 scroll"><Summary s={s} f={f} momentum={finished.get(f.result)} others /></div><footer className="bg-pit border-t border-line p-3 md:px-7 flex justify-end"><Button tone="flag" size="lg" onClick={done} autoFocus>{s.pressPending != null ? 'Face the press' : 'Back to the club'}</Button></footer></div> : m ? <Live key={fixtureId} s={s} f={f} m={m} crowd={crowd} onEnd={() => end(m)} /> : <PreMatch s={s} f={f} onPlay={play} />}</div>;
+}
+
+type Tab = 'feed' | 'stats' | 'players' | 'orders';
+function Live({ s, f, m, crowd, onEnd }: { s: Save; f: Fixture; m: LiveMatch; crowd: React.RefObject<Crowd | null>; onEnd: () => void }) {
+  const cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), [, bump] = useState(0), [speed, setSpeed] = useState(1), [paused, setPaused] = useState(false), [tab, setTab] = useState<Tab>('feed'), [subs, setSubs] = useState(false), [sound, setSound] = useState(s.settings.sound), depth = useStore((g) => g.overlays.length), k = m.user ?? 0;
+  const brk = m.phase === 'pre' || m.phase === 'half' || m.phase === 'et-break', live = useRef({ speed, stop: false, sound }); live.current = { speed, stop: paused || subs || brk || depth > 1, sound }; const ended = useRef(false), h = s.clubs[f.home], a = s.clubs[f.away];
+  const finish = () => { if (ended.current) return; ended.current = true; crowd.current?.whistle(3); setTimeout(onEnd, m.assistant ? 0 : 1100); };
+  useEffect(() => {
+    const c = cv.current!, el = box.current!, p = new Painter(c, m, chooseKits(h, a)), ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width > 20) p.resize(r.width, r.height); }); ro.observe(el);
+    let raf = 0, last = performance.now(), acc = 0, hud = 0, ph = m.phase; const calm = s.settings.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches; if (m.phase === 'pre') { m.resume(); crowd.current?.whistle(); }
+    const frame = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now; const L = live.current;
+      if (!L.stop && m.phase !== 'full') { acc += dt * L.speed * (HALF_PLAY / (Math.max(1, s.settings.halfLength) * 60)); let n = 0; while (acc >= DT && n++ < 60) { acc -= DT; m.step(); if (m.attention) { setSubs(true); break; } if (m.phase !== ph) { if ((m.phase as string) !== 'full') crowd.current?.whistle(2); ph = m.phase; bump((x) => x + 1); break; } } if (n >= 60) acc = 0; }
+      p.draw(L.stop ? 1 : Math.min(1, acc / DT), calm); crowd.current?.level(m.excite, L.sound && !L.stop); if (now - hud > 240) { hud = now; bump((x) => x + 1); } if (m.phase === 'full') finish(); raf = requestAnimationFrame(frame);
+    }; raf = requestAnimationFrame(frame); void document.fonts?.ready.then(() => p.draw(1, calm)); return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, [m]);
+  useEffect(() => { const key = (e: KeyboardEvent) => { const o = nav().overlays; if (o[o.length - 1]?.kind !== 'match' || e.ctrlKey || e.metaKey) return; if (e.key === 'Escape' && subs) { setSubs(false); m.attention = null; return; } if (typing(e)) return; const q = e.key.toLowerCase(); if (q === ' ') { if (brk || subs) return; e.preventDefault(); setPaused((x) => !x); } else if ('1234'.includes(q)) setSpeed([1, 2, 4, 8][+q - 1]); else if (q === 's' && m.phase !== 'pens') setSubs((x) => !x); else if (q === 't') setTab('orders'); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [subs, brk, m]);
+  const toEnd = () => { m.simulateToEnd(); finish(); }, resume = () => { crowd.current?.whistle(); m.resume(); bump((x) => x + 1); }, toggleSound = () => { if (!crowd.current) { crowd.current = new Crowd(); } crowd.current.start(); setSound(!sound); };
+  const T = m.teams[k];
+  return <div className="h-full grid grid-rows-[auto_minmax(0,1fr)_auto]"><Score compact s={s} h={h} a={a} r={{ hg: m.score[0], ag: m.score[1], pens: m.pensScore, goals: m.goals }} label={m.clockLabel} />
+    <div className="grid min-h-0 grid-rows-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_372px]">
+      <div ref={box} className="relative min-h-0 overflow-hidden bg-pit"><canvas ref={cv} className="absolute inset-0 w-full h-full" role="img" aria-label={`${h.short} against ${a.short}, seen from above`} />
+        {paused && !subs && !brk && <button onClick={() => setPaused(false)} className="absolute inset-0 grid place-items-center bg-black/35"><span className="display text-[44px]">Paused</span></button>}
+        {m.pens && <Shootout m={m} />}
+        {brk && m.phase !== 'pre' && <Break m={m} s={s} onGo={resume} onSubs={() => setSubs(true)} />}
+        {subs && <Subs m={m} k={k} onClose={() => { m.attention = null; setSubs(false); }} />}</div>
+      <aside className="min-h-0 flex flex-col bg-stand"><div className="px-2"><Tabs<Tab> items={[{ id: 'feed', label: 'Feed' }, { id: 'stats', label: 'Stats' }, { id: 'players', label: 'Players' }, { id: 'orders', label: 'Touchline' }]} value={tab} onChange={setTab} /></div><div className="flex-1 min-h-0 scroll px-4 py-3">{tab === 'feed' ? <Feed events={m.events} s={s} /> : tab === 'stats' ? <><StatBars st={m.statsNow()} h={h} a={a} /><div className="mt-4"><Momentum data={m.momentum} h={h} a={a} /></div></> : tab === 'players' ? <Players m={m} k={k} /> : <Orders m={m} k={k} bump={() => bump((x) => x + 1)} />}</div></aside></div>
+    <footer className="bg-pit border-t border-line px-2 sm:px-4 py-2 flex flex-wrap items-center gap-2"><Button aria-label={paused ? 'Resume' : 'Pause'} title="Space" disabled={brk} onClick={() => setPaused(!paused)}>{paused ? <Play size={19} /> : <Pause size={19} />}</Button><Seg label="Speed" items={[1, 2, 4, 8].map((x) => ({ id: x, label: `${x}x` }))} value={speed} onChange={setSpeed} /><Button size="md" title="S" disabled={m.phase === 'pens'} onClick={() => setSubs(true)}><Repeat2 size={18} />Subs <span className="text-mist">{T.subsLeft} left</span></Button><Button title="T" onClick={() => setTab('orders')} className="max-lg:hidden"><SlidersHorizontal size={18} />Touchline</Button><Button tone="ghost" aria-label={sound ? 'Mute' : 'Sound on'} aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={19} /> : <VolumeX size={19} />}</Button><span className="flex-1" /><Button onClick={toEnd}><FastForward size={18} />Sim to end</Button></footer></div>;
+}
+
+function Shootout({ m }: { m: LiveMatch }) { const P = m.pens!, n = Math.max(5, P.kicks[0].length, P.kicks[1].length); return <div className="absolute left-1/2 -translate-x-1/2 bottom-3 bg-pit/90 rounded-lg px-4 py-3 grid gap-2">{[0, 1].map((k) => <div key={k} className="flex items-center gap-2"><b className={cx('w-24 truncate', P.turn === k && P.stage !== 'after' ? 'text-chalk' : 'text-mist')}>{m.teams[k].club.short}</b>{Array.from({ length: n }, (_, i) => <i key={i} title={P.kicks[k][i] == null ? 'To come' : P.kicks[k][i] ? 'Scored' : 'Missed'} className="w-5 h-5 rounded-full border-2 grid place-items-center" style={P.kicks[k][i] == null ? { borderColor: 'var(--color-line)' } : { borderColor: 'transparent', background: P.kicks[k][i] ? 'var(--color-good)' : 'var(--color-bad)' }}>{P.kicks[k][i] === false && <span className="w-2.5 h-0.5 bg-ink" />}</i>)}</div>)}<p className="text-[14px] text-mist text-center">{P.stage === 'walk' && P.taker ? `${m.label(P.taker.p)} steps up` : P.last}</p></div>; }
+
+const TALKS = [['praise', 'Well played', 'Keep going, you are doing the right things.'], ['calm', 'Stay calm', 'Trust the plan. The chances will come.'], ['demand', 'Ask for more', 'That is not the level. Show me the rest.'], ['fire', 'Raise your voice', 'Risky. It wakes some players and loses others.']] as const;
+function Break({ m, s, onGo, onSubs }: { m: LiveMatch; s: Save; onGo: () => void; onSubs: () => void }) {
+  const [said, setSaid] = useState<null | { up: string[]; down: string[] }>(null), half = m.phase === 'half', k = m.user ?? 0, d = m.score[k] - m.score[1 - k];
+  const talk = (t: (typeof TALKS)[number][0]) => { const ch = m.talk(t); act((x) => ch.forEach((c) => { const p = x.players[c.playerId]; p.morale = Math.max(0, Math.min(100, p.morale + c.delta)); })); const nm = (id: number) => m.label(s.players[id]); setSaid({ up: ch.filter((c) => c.delta > 1).map((c) => nm(c.playerId)), down: ch.filter((c) => c.delta < 0).map((c) => nm(c.playerId)) }); };
+  return <div className="absolute inset-0 bg-black/55 grid place-items-center p-3 scroll"><section className="pop bg-stand rounded-lg w-full max-w-xl p-5"><h2>{half ? 'Half time' : 'Extra time'}</h2><p className="text-mist mt-1">{half ? `You are ${d > 0 ? 'ahead' : d < 0 ? 'behind' : 'level'}. The dressing room is waiting for a word.` : 'Thirty more minutes. You get one extra substitution.'}</p>
+    {half && !said && <div className="grid sm:grid-cols-2 gap-2 mt-4">{TALKS.map(([id, n, t]) => <button key={id} onClick={() => talk(id)} className="text-left bg-seat rounded p-3 hover:brightness-125"><b className="block">{n}</b><span className="text-[14px] text-mist">{t}</span></button>)}</div>}
+    {said && <div className="mt-4 grid gap-1.5"><p><b className="text-good">Lifted:</b> {said.up.length ? said.up.join(', ') : 'nobody in particular'}</p><p><b className="text-bad">Unhappy:</b> {said.down.length ? said.down.join(', ') : 'nobody'}</p></div>}
+    <div className="flex flex-wrap justify-end gap-2 mt-5"><Button onClick={onSubs}><Repeat2 size={18} />Make changes</Button><Button tone="flag" onClick={onGo}>{half ? 'Start second half' : 'Start extra time'}</Button></div></section></div>;
+}
+function Subs({ m, k, onClose }: { m: LiveMatch; k: 0 | 1; onClose: () => void }) {
+  const T = m.teams[k], on = m.side(k).sort((x, y) => x.slot - y.slot), [off, setOff] = useState<number | null>(m.attention?.kind === 'injury' ? m.attention.playerId : null), offA = on.find((x) => x.id === off) ?? null, pos = offA ? m.pos(offA) : null, bench = [...T.bench].sort((x, y) => (pos ? effective(y, pos) - effective(x, pos) : y.ovr - x.ovr));
+  const go = (id: number) => { if (off == null) return; const e = m.sub(k, off, id); if (e) nav().say(e, 'bad'); else nav().say('Change made'); setOff(null); };
+  const reason = m.attention && m.s.players[m.attention.playerId];
+  return <div className="absolute inset-0 bg-stand flex flex-col pop"><header className="flex items-center gap-3 px-4 py-3 border-b border-line"><div className="flex-1"><h2>Substitutions</h2><p className="text-[14px] text-mist">{reason ? (m.attention!.kind === 'injury' ? `${m.label(reason)} is hurt and cannot run properly.` : `${m.label(reason)} has been sent off. Reshape if you need to.`) : T.subsLeft ? `${T.subsLeft} left. ${off == null ? 'Pick who comes off.' : 'Now pick who goes on.'}` : 'All changes used.'}</p></div><Button tone="flag" onClick={onClose}>Back to the match</Button></header>
+    <div className="flex-1 min-h-0 grid grid-cols-2"><ul className="scroll border-r border-line">{on.map((x) => <li key={x.id}><button onClick={() => setOff(x.id === off ? null : x.id)} aria-pressed={x.id === off} disabled={!T.subsLeft} className={cx('w-full flex items-center gap-2 sm:gap-3 px-2 sm:px-4 min-h-12 text-left border-b border-line/50', x.id === off ? 'bg-club text-onclub' : 'hover:bg-seat')}><span className="max-sm:hidden"><PosTag pos={m.pos(x)} /></span><span className="flex-1"><b className="block truncate text-[15px]">{m.label(x.p)}{x.hurt && <span className="text-bad"> injured</span>}{x.yellow && <i className="inline-block w-2 h-3 bg-warn rounded-[1px] ml-1.5" title="Booked" />}</b><span className="flex items-center gap-2"><Bar value={x.stam} className="w-16 sm:w-24" h={5} /><span className="text-[13px] opacity-80">{Math.round(x.stam)}%</span></span></span><b className="display text-[20px]" style={{ color: x.id === off ? undefined : ratingTone(m.liveRating(x)) }}>{m.liveRating(x).toFixed(1)}</b></button></li>)}</ul>
+      <ul className="scroll">{bench.map((p) => <li key={p.id}><button disabled={off == null || !T.subsLeft} onClick={() => go(p.id)} className="w-full flex items-center gap-2 sm:gap-3 px-2 sm:px-4 min-h-12 text-left border-b border-line/50 hover:bg-seat"><span className="max-sm:hidden"><Face player={p} size={34} /></span><span className="flex-1"><b className="block truncate text-[15px]">{m.label(p)}</b><span className="text-[13px] text-mist">{[p.pos, ...p.alt].join(', ')}, {Math.round(p.fitness)}% fit</span></span><Ovr v={pos ? effective(p, pos) : p.ovr} /></button></li>)}{!bench.length && <li className="p-6 text-mist">Nobody left on the bench.</li>}</ul></div></div>;
+}
+function Players({ m, k }: { m: LiveMatch; k: 0 | 1 }) {
+  const [t, setT] = useState<0 | 1>(k), list = m.agents.filter((x) => x.team === t).sort((x, y) => Number(y.on && !y.red) - Number(x.on && !x.red) || x.slot - y.slot); const note = (x: Agent) => [x.goals && `${x.goals} goal${x.goals > 1 ? 's' : ''}`, x.assists && `${x.assists} assist${x.assists > 1 ? 's' : ''}`, x.saves && `${x.saves} saves`, x.red && 'sent off', !x.on && 'subbed off', x.hurt && 'injured'].filter(Boolean).join(', ');
+  return <><Seg label="Team" items={[0, 1].map((i) => ({ id: i as 0 | 1, label: m.teams[i].club.short }))} value={t} onChange={setT} /><ul className="mt-2">{list.map((x) => <li key={x.id} className={cx('flex items-center gap-2.5 py-1.5 border-b border-line/50', (!x.on || x.red) && 'opacity-55')}><PosTag pos={m.pos(x)} /><div className="flex-1"><button className="font-semibold hover:underline text-[15px]" onClick={() => nav().open({ kind: 'player', id: x.id })}>{m.label(x.p)}</button>{x.yellow && <i title="Booked" className="inline-block w-2 h-3 bg-warn rounded-[1px] ml-2" />}<span className="text-[13px] text-mist ml-2">{note(x)}</span><Bar value={x.stam} h={4} className="mt-1" /></div><b className="display text-[22px] w-9 text-right" style={{ color: ratingTone(m.liveRating(x)) }}>{m.liveRating(x).toFixed(1)}</b></li>)}</ul></>;
+}
+const MENT = ['Shut the door', 'Careful', 'Balanced', 'On the front foot', 'Everyone forward'], SHOUTS: [Shout, string][] = [['press', 'Press them'], ['calm', 'Slow it down'], ['direct', 'Get it forward'], ['drop', 'Drop back'], ['wide', 'Use the width'], ['narrow', 'Stay narrow']];
+function Orders({ m, k, bump }: { m: LiveMatch; k: 0 | 1; bump: () => void }) {
+  const t = m.teams[k].tactic, side = m.side(k), [hot, setHot] = useState<Shout | null>(null), sel = (label: string, f: 'penalties' | 'freeKicks' | 'cornersL' | 'cornersR' | 'captain') => <label className="grid grid-cols-[1fr_1.2fr] items-center gap-2 text-[15px]">{label}<select id={'taker-' + f} value={t[f] ?? ''} onChange={(e) => { t[f] = +e.target.value; bump(); }}>{side.map((x) => <option key={x.id} value={x.id}>{m.label(x.p)}</option>)}</select></label>;
+  return <div className="grid gap-5"><div><div className="flex justify-between items-baseline"><h3>Mentality</h3><b className="text-clubink">{MENT[t.mentality + 2]}</b></div><Slider id="live-mentality" label="How much you risk" min={-2} max={2} value={t.mentality} onChange={(v) => { m.setMentality(k, v); bump(); }} left="Defend" right="Attack" /></div>
+    <div><h3 className="mb-2">Shout</h3><div className="grid grid-cols-2 gap-2">{SHOUTS.map(([id, n]) => <Button key={id} size="sm" tone={hot === id ? 'club' : 'plain'} onClick={() => { m.shout(k, id); setHot(id); bump(); }}>{n}</Button>)}</div><p className="text-[14px] text-mist mt-2">Press {Math.round(t.press)}, line {Math.round(t.line)}, width {Math.round(t.width)}, tempo {Math.round(t.tempo)}, directness {Math.round(t.directness)}</p></div>
+    <label className="grid gap-1.5"><h3>Change style</h3><select id="live-style" defaultValue="" onChange={(e) => { if (e.target.value) { m.setStyle(k, e.target.value); setHot(null); bump(); } }}><option value="" disabled>Keep the current plan</option>{STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <div className="grid gap-2"><h3>Set pieces</h3>{sel('Penalties', 'penalties')}{sel('Free kicks', 'freeKicks')}{sel('Left corners', 'cornersL')}{sel('Right corners', 'cornersR')}{sel('Captain', 'captain')}</div></div>;
+}

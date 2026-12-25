@@ -67,7 +67,7 @@ export function quickSim(s: Save, fx: Fixture): MatchResult {
     for (const min of mins) {
       if (chance(s, 0.03)) { const og = weighted(s, played[1 - k], (p) => (p.pos === 'CB' ? 4 : 1)); goals.push({ min, clubId: ids[k], playerId: og.id, assistId: null, kind: 'own' }); continue; }
       const pen = chance(s, 0.09), pk = pen && t.penalties != null && pl.find((p) => p.id === t.penalties);
-      const sc = pk || weighted(s, pl, (p) => ({ ST: 10, RW: 6, LW: 6, AM: 5, CM: 2.6, DM: 1.1, RB: 0.8, LB: 0.8, CB: 1, GK: 0.002 })[p.pos] * Math.pow(p.attrs.finishing / 60, 2.2) * (minutes[p.id] / 90 + 0.15));
+      const sc = pk || weighted(s, pl, (p) => ({ ST: 6.6, RW: 5, LW: 5, AM: 4.4, CM: 3, DM: 1.5, RB: 1.1, LB: 1.1, CB: 1.5, GK: 0.002 })[p.pos] * Math.pow(p.attrs.finishing / 60, 1.5) * (minutes[p.id] / 90 + 0.15));
       const as = pen || chance(s, 0.24) ? null : weighted(s, pl.filter((p) => p !== sc), (p) => ({ ST: 3.4, RW: 6, LW: 6, AM: 7, CM: 4.5, DM: 2.2, RB: 3, LB: 3, CB: 0.6, GK: 0.1 })[p.pos] * Math.pow((p.attrs.vision + p.attrs.crossing) / 120, 2));
       const h = !pen && chance(s, 0.17); goals.push({ min, clubId: ids[k], playerId: sc.id, assistId: as?.id ?? null, kind: pen ? 'penalty' : h ? 'header' : chance(s, 0.12) ? 'long' : 'open' });
     }

@@ -1,3 +1,23 @@
-import { Modal } from '../../ui/kit';
-import { nav } from '../../store/game';
-export function SeasonEnd() { return <Modal title="SeasonEnd" onClose={nav().close}>{null}</Modal>; }
+import { useEffect, useState } from 'react';
+import { Trophy } from 'lucide-react';
+import { act, nav, useGame } from '../../store/game';
+import { closeSeason, startNextSeason, type SeasonSummary } from '../../engine/season';
+import { avgRating, userSquad } from '../../engine/ratings';
+import { money, ordinal, seasonLabel } from '../../engine/util';
+import { Button, Modal, PlayerLink } from '../../ui/kit';
+import { Crest, Face } from '../../ui/art';
+import { LeagueTable, Section, ZoneKey } from './bits';
+export function SeasonEnd() { const [sum, setSum] = useState<SeasonSummary | null>(null); useEffect(() => setSum(act((x) => closeSeason(x))), []); return sum && <Review sum={sum} />; }
+function Review({ sum }: { sum: SeasonSummary }) {
+  const [s] = useGame(), [busy, setBusy] = useState(false), me = s.clubs[s.clubId], lg = s.leagues[me.leagueId], row = sum.table[sum.pos - 1], top = [...userSquad(s)].filter((p) => p.stats.apps > 4), by = (f: (p: (typeof top)[0]) => number) => [...top].sort((a, b) => f(b) - f(a))[0], grown = [...userSquad(s)].sort((a, b) => b.ovr - b.seasonStartOvr - (a.ovr - a.seasonStartOvr))[0];
+  const next = () => { setBusy(true); setTimeout(() => { act((x) => startNextSeason(x)); nav().closeAll(); nav().go('hub'); void nav().persist(true); nav().say(`Welcome to ${seasonLabel(nav().save!.season)}`); }, 60); };
+  const head = sum.pos === 1 ? 'Champions' : sum.promoted ? 'Promoted' : sum.relegated ? 'Relegated' : `${ordinal(sum.pos)} place`, prize = s.ledger.filter((l) => l.kind === 'prize' && l.day >= s.day - 330).reduce((t, l) => t + l.amount, 0);
+  const stars = [['Top scorer', by((p) => p.stats.goals), (p) => `${p.stats.goals} goals`], ['Most assists', by((p) => p.stats.assists), (p) => `${p.stats.assists} assists`], ['Best average', by((p) => (p.stats.apps > 12 ? avgRating(p) : 0)), (p) => avgRating(p).toFixed(2)], ['Most improved', grown, (p) => `${p.seasonStartOvr} to ${p.ovr}`]] as [string, (typeof top)[0] | undefined, (p: (typeof top)[0]) => string][];
+  return <Modal size="full" title={`Season review ${seasonLabel(sum.season)}`} footer={<Button tone="flag" size="lg" disabled={busy} onClick={next}>{busy ? 'Drawing up new fixtures' : `Start ${seasonLabel(sum.season + 1)}`}</Button>}>
+    <div className="relative overflow-hidden bg-club text-onclub -mx-5 -mt-5 px-5 md:px-10 py-8 md:py-10 flex flex-wrap items-center justify-between gap-6"><Crest club={me} size={640} className="absolute -right-24 -top-44 opacity-15" /><div className="relative"><h1 style={{ fontSize: 'clamp(64px,11vw,160px)', lineHeight: 0.84, fontWeight: 850 }}>{head}</h1><p className="mt-4 text-[19px]">{me.name}, {lg.name}. {row.pts} points, {row.w} won, {row.d} drawn, {row.l} lost, {row.gf} scored, {row.ga} conceded.</p></div>{sum.trophies.length > 0 && <ul className="relative grid gap-3">{sum.trophies.map((t) => <li key={t} className="flex items-center gap-3 display text-[30px]"><Trophy size={36} />{t}</li>)}</ul>}</div>
+    <div className="grid xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-9 mt-7 md:px-5"><Section title="Final table" right={<ZoneKey league={lg} />}><div className="bg-stand rounded-lg overflow-hidden"><LeagueTable rows={sum.table} league={lg} /></div></Section>
+      <div className="grid gap-8 content-start"><Section title="Your squad"><ul className="grid sm:grid-cols-2 gap-x-6">{stars.map(([k, p, v]) => p && <li key={k} className="flex items-center gap-3 py-2 border-b border-line/40"><Face player={p} size={52} /><div className="flex-1"><p className="text-[14px] text-mist">{k}</p><PlayerLink p={p} /></div><span className="display text-[22px] whitespace-nowrap">{v(p)}</span></li>)}</ul></Section>
+        <Section title={`${lg.name} awards`}><ul>{sum.awards.map((a) => <li key={a.name} className="flex items-center gap-3 py-2 border-b border-line/40">{a.clubId != null && <Crest club={s.clubs[a.clubId]} size={34} />}<span className="flex-1"><span className="block text-[14px] text-mist">{a.name}</span><b>{a.label}</b></span><span className="text-right">{a.note}</span></li>)}</ul></Section>
+        <Section title="Board and money"><p>Prize money {money(prize)}. Board trust {Math.round(s.manager.boardTrust)} of 100, fan mood {Math.round(s.manager.fanMood)} of 100.</p><ul className="mt-2">{s.objectives.map((o) => <li key={o.id} className="flex justify-between gap-4 py-1.5 border-b border-line/40"><span>{o.text}</span><b className={o.state === 'met' ? 'text-good' : o.state === 'failed' ? 'text-bad' : 'text-mist'}>{o.state === 'met' ? 'Met' : o.state === 'failed' ? 'Missed' : 'Open'}</b></li>)}</ul></Section></div></div>
+  </Modal>;
+}

@@ -1,0 +1,9 @@
+// Synthesised crowd and whistle. Created only after a click.
+export class Crowd {
+  private ctx: AudioContext | null = null; private gain: GainNode | null = null; private filt: BiquadFilterNode | null = null;
+  start() { if (this.ctx) return; try { const c = (this.ctx = new AudioContext()), n = c.sampleRate * 3, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 5 * (0.8 + 0.2 * Math.sin((i / n) * Math.PI * 6)); } const s = c.createBufferSource(); s.buffer = buf; s.loop = true; this.filt = c.createBiquadFilter(); this.filt.type = 'bandpass'; this.filt.frequency.value = 480; this.filt.Q.value = 0.5; this.gain = c.createGain(); this.gain.gain.value = 0; s.connect(this.filt).connect(this.gain).connect(c.destination); s.start(); } catch { this.ctx = null; } }
+  /** excite 0..1.5 */
+  level(e: number, on: boolean) { if (!this.ctx || !this.gain || !this.filt) return; const t = this.ctx.currentTime; this.gain.gain.setTargetAtTime(on ? 0.05 + Math.min(1.5, e) * 0.16 : 0, t, 0.25); this.filt.frequency.setTargetAtTime(420 + e * 520, t, 0.3); }
+  whistle(n = 1) { const c = this.ctx; if (!c) return; for (let i = 0; i < n; i++) { const t = c.currentTime + i * 0.32, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(); o.frequency.value = 2350; l.frequency.value = 38; lg.gain.value = 130; l.connect(lg).connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.setValueAtTime(0.07, t + (i === n - 1 ? 0.35 : 0.16)); g.gain.linearRampToValueAtTime(0, t + (i === n - 1 ? 0.45 : 0.22)); o.connect(g).connect(c.destination); o.start(t); l.start(t); o.stop(t + 0.5); l.stop(t + 0.5); } }
+  stop() { void this.ctx?.close().catch(() => {}); this.ctx = null; }
+}
