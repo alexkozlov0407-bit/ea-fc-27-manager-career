@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/sofia-sans/index.css';
+@import '@fontsource-variable/sofia-sans-extra-condensed/index.css';
+
+/* Second Ball: turf after dark, chalk lines, and whatever colours your club wears. */
+@theme {
+  --color-*: initial;
+  --color-turf: #141c18;      /* page ground */
+  --color-pit: #0e1411;       /* sunken: inputs, wells, rail */
+  --color-stand: #1e2923;     /* raised panel */
+  --color-seat: #2a3830;      /* hover / selected row / chip */
+  --color-line: #37483e;      /* hairlines */
+  --color-chalk: #f0f4ec;     /* main text */
+  --color-mist: #a9b7ac;      /* secondary text */
+  --color-fog: #7f9085;       /* tertiary, large text only */
+  --color-flag: #ff6f4f;      /* corner-flag coral: the one action colour */
+  --color-ink: #10160f;       /* text on flag / light fills */
+  --color-good: #7ed08a;
+  --color-warn: #f2c14e;
+  --color-bad: #ff7d7d;
+  --color-sky: #86c5e8;
+  --color-club: var(--club);        /* user's club colour as a flat field */
+  --color-onclub: var(--on-club);   /* text on it */
+  --color-clubink: var(--club-ink); /* club colour lightened until readable on turf */
+  --color-white: #fff; --color-black: #000; --color-transparent: transparent; --color-current: currentColor;
+  --font-sans: 'Sofia Sans Variable', 'Sofia Sans', system-ui, sans-serif;
+  --font-display: 'Sofia Sans Extra Condensed Variable', 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  --radius-*: initial; --radius-sm: 3px; --radius: 5px; --radius-lg: 8px; --radius-full: 999px;
+}
+:root { color-scheme: dark; --club: #2f6b4a; --on-club: #fff; --club-ink: #8fd0a8; }
+* { min-width: 0; }
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--color-turf); color: var(--color-chalk); font: 400 16px/1.45 var(--font-sans); overflow: hidden; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; } button:disabled { cursor: not-allowed; opacity: .45; }
+:focus-visible { outline: 2px solid var(--color-chalk); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3, .display { font-family: var(--font-display); font-weight: 800; line-height: 1; letter-spacing: .002em; }
+h1 { font-size: clamp(34px, 4.4vw, 52px); } h2 { font-size: 27px; } h3 { font-size: 21px; font-weight: 700; }
+input, select, textarea { font: inherit; color: inherit; background: var(--color-pit); border: 1px solid var(--color-line); border-radius: 5px; padding: 8px 10px; min-height: 40px; }
+input[type=range] { appearance: none; padding: 0; border: 0; background: none; min-height: 28px; width: 100%; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--color-clubink) var(--fill, 50%), var(--color-line) var(--fill, 50%)); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--color-chalk); box-shadow: 0 1px 4px #0008; }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 9px; background: var(--color-line); } input[type=range]::-moz-range-progress { height: 6px; border-radius: 9px; background: var(--color-clubink); }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--color-chalk); }
+/* data tables: <div class="scroll"><table class="data"> */
+.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+table.data { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.data th { text-align: left; font-weight: 500; font-size: 13px; color: var(--color-mist); padding: 8px 8px; border-bottom: 1px solid var(--color-line); white-space: nowrap; position: sticky; top: 0; background: var(--color-stand); z-index: 1; }
+table.data td { padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--color-line) 45%, transparent); white-space: nowrap; }
+table.data tr[data-on=true] td, table.data tbody tr[role=button]:hover td, table.data tbody tr.click:hover td { background: var(--color-seat); } table.data tr.click { cursor: pointer; }
+table.data .n { text-align: right; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } } .rise { animation: rise .22s ease-out; }
+@keyframes pop { from { opacity: 0; transform: scale(.97); } } .pop { animation: pop .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.calm *, .calm *::before { animation: none !important; transition: none !important; }
